@@ -270,7 +270,7 @@ class _PlanListPageState extends State<PlanListPage> {
                                         ),
                                         const SizedBox(height: 8),
                                         Text(
-                                          'Service Rate: ${(plan.rateSpread * 100).toStringAsFixed(2)}%',
+                                          'Spread Rate: ${(plan.rateSpread * 100).toStringAsFixed(2)}%',
                                           style: const TextStyle(color: darkNavy, fontSize: kFsM),
                                         ),
                                         const SizedBox(height: 8),
@@ -296,8 +296,8 @@ class _PlanListPageState extends State<PlanListPage> {
                                           spacing: 8,
                                           runSpacing: 6,
                                           children: [
-                                            if (showNetRateBadge) _badge('Network Rate Risk'),
-                                            if (showNetPriceBadge) _badge('Net Price Risk'),
+                                            if (showNetRateBadge) _badge('Pharmacy Network Risk'),
+                                            if (showNetPriceBadge) _badge('Plan Cost Risk'),
                                           ],
                                         ),
                                       ],

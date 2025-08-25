@@ -208,7 +208,7 @@ class PlanDetailsPage extends StatelessWidget {
                           children: [
                             Row(
                               children: [
-                                const Text('Service Rate: ',
+                                const Text('Spread Rate: ',
                                     style: TextStyle(fontSize: kFsM, fontWeight: FontWeight.w600, color: darkNavy)),
                                 Text('${(spreadRate * 100).toStringAsFixed(2)}%',
                                     style: const TextStyle(fontSize: kFsM, color: darkNavy)),
@@ -247,7 +247,7 @@ class PlanDetailsPage extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(children: [
-                    const Text('Network Rate Risk: ',
+                    const Text('Pharmacy Network Risk: ',
                         style: TextStyle(fontSize: kFsM, fontWeight: FontWeight.w600, color: darkNavy)),
                     // Override for Pharmacy Benefits Exchange: Network Rate Risk is Low
                     Text(
@@ -259,23 +259,30 @@ class PlanDetailsPage extends StatelessWidget {
                   ]),
                   const SizedBox(height: 6),
                   const Text(
-                    'High network rate risk means contracted prices vary widely across providers.\nMembers may fill at higher-cost locations, increasing spend volatility and reducing budget predictability.',
+                    'High pharmacy network risk means contracted prices vary widely across providers.\nMembers may fill at higher-cost locations, increasing spend volatility and reducing budget predictability.',
                     style: TextStyle(fontSize: kFsS, color: Color(0xFF5A7B81)),
                   ),
                   const SizedBox(height: 8),
                   Row(children: [
-                    const Text('Net Price Risk: ',
+                    const Text('Plan Cost Risk: ',
                         style: TextStyle(fontSize: kFsM, fontWeight: FontWeight.w600, color: darkNavy)),
                     Text(_riskLabel(netPriceStdev),
                         style: const TextStyle(fontSize: kFsM, color: darkNavy)),
                   ]),
                   const SizedBox(height: 6),
                   const Text(
-                    'High net price risk indicates variability after rebates/fees.\nEven with stable network rates, net costs can swing due to manufacturer rebates and plan adjustments.',
+                    'High plan cost risk indicates variability after rebates/fees.\nEven with stable network rates, net costs can swing due to manufacturer rebates and plan adjustments.',
                     style: TextStyle(fontSize: kFsS, color: Color(0xFF5A7B81)),
                   ),
                 ],
               ),
+            ),
+
+            const SizedBox(height: 24),
+            // --- DRUG COST SEARCH ---
+            _CardShell(
+              title: 'Drug Cost Search',
+              child: const MedicationCostAnalysisCard(),
             ),
 
             const SizedBox(height: 24),
@@ -467,4 +474,410 @@ class _WarnBullet extends StatelessWidget {
       ),
     );
   }
+}
+// ---------------- Medication Cost Analysis Card and Dialog ----------------
+
+class MedicationCostAnalysisCard extends StatefulWidget {
+  const MedicationCostAnalysisCard({Key? key}) : super(key: key);
+  @override
+  State<MedicationCostAnalysisCard> createState() => _MedicationCostAnalysisCardState();
+}
+
+class _MedicationCostAnalysisCardState extends State<MedicationCostAnalysisCard> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _analyzeDrug() {
+    final query = _controller.text.trim();
+    if (query.isEmpty) return;
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        insetPadding: const EdgeInsets.all(16),
+        child: DrugResultsDialog(query: query),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Remove the internal navy container, set background transparent to inherit card's background.
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          // Expanded TextField (white pill)
+          Expanded(
+            child: TextField(
+              controller: _controller,
+              style: const TextStyle(color: darkNavy, fontSize: kFsM, fontWeight: FontWeight.w600),
+              decoration: InputDecoration(
+                hintText: 'Search by drug name or NDC',
+                hintStyle: const TextStyle(color: Color(0xFFB8C4D7), fontWeight: FontWeight.w500),
+                filled: true,
+                fillColor: Colors.white,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(28),
+                  borderSide: const BorderSide(color: Color(0xFFD0D8E2), width: 1.2),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(28),
+                  borderSide: const BorderSide(color: Color(0xFFD0D8E2), width: 1.2),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(28),
+                  borderSide: const BorderSide(color: darkTeal, width: 2),
+                ),
+              ),
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _analyzeDrug(),
+            ),
+          ),
+          const SizedBox(width: 24),
+          // Navy pill Search button
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: darkNavy,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+              padding: const EdgeInsets.symmetric(horizontal: 34, vertical: 18),
+              textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, letterSpacing: 0.3),
+              elevation: 0,
+            ),
+            onPressed: _analyzeDrug,
+            child: const Text('Search'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class DrugResultsDialog extends StatefulWidget {
+  final String query;
+  const DrugResultsDialog({Key? key, required this.query}) : super(key: key);
+  @override
+  State<DrugResultsDialog> createState() => _DrugResultsDialogState();
+}
+
+class _DrugResultsDialogState extends State<DrugResultsDialog> {
+  late Future<DrugQuote> _future;
+  DrugQuote? _result;
+  String? _error;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = _queryDrugPricing(widget.query);
+    _future.then((res) {
+      if (mounted) {
+        setState(() {
+          _result = res;
+          _loading = false;
+        });
+      }
+    }).catchError((e) {
+      if (mounted) {
+        setState(() {
+          _error = 'Error fetching drug pricing.';
+          _loading = false;
+        });
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final double maxHeight = MediaQuery.of(context).size.height * 0.8;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight, minWidth: 300),
+      child: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: _loading
+              ? SizedBox(
+                  height: 200,
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              : (_error != null
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Drug Cost Search',
+                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: darkNavy),
+                        ),
+                        const SizedBox(height: 20),
+                        Text(_error!, style: const TextStyle(color: Colors.red)),
+                        const SizedBox(height: 24),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            child: const Text('Close'),
+                          ),
+                        ),
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Drug Cost Search',
+                          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: darkNavy),
+                        ),
+                        const SizedBox(height: 18),
+                        const Text(
+                          'Selected drug',
+                          style: TextStyle(fontSize: kFsM, fontWeight: FontWeight.w700, color: darkNavy),
+                        ),
+                        const SizedBox(height: 6),
+                        const _DrugPricingHeader(),
+                        const SizedBox(height: 6),
+                        _DrugPricingRow(_result!, altRow: false),
+                        const SizedBox(height: 18),
+                        if (_result!.alternatives.isNotEmpty) ...[
+                          const Text(
+                            'Alternatives',
+                            style: TextStyle(fontSize: kFsM, fontWeight: FontWeight.w700, color: darkNavy),
+                          ),
+                          const SizedBox(height: 6),
+                          ...List.generate(_result!.alternatives.length, (i) {
+                            final alt = _result!.alternatives[i];
+                            return _DrugPricingRow(alt, altRow: i.isOdd);
+                          }),
+                        ],
+                        const SizedBox(height: 12),
+                        const Divider(),
+                        const SizedBox(height: 4),
+                        const Text(
+                          '*Spread Rate = (Plan Cost − Pharmacy Reimbursement) ÷ Plan Cost.\n'
+                          'Plan Cost = effective cost to employer after rebates/discounts.\n'
+                          'Pharmacy Reimbursement = amount paid out to the pharmacy.',
+                          style: TextStyle(fontSize: 13, color: Color(0xFF5A7B81)),
+                        ),
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            child: const Text('Close'),
+                          ),
+                        ),
+                      ],
+                    )),
+        ),
+      ),
+    );
+  }
+}
+
+
+class _DrugPricingHeader extends StatelessWidget {
+  const _DrugPricingHeader({Key? key}) : super(key: key);
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8.0),
+      child: Row(
+        children: const [
+          Expanded(flex: 5, child: Text('Medication', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF5A7B81)))),
+          SizedBox(width: 8),
+          Expanded(flex: 3, child: Text('Network Rate', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF5A7B81)))),
+          Expanded(flex: 3, child: Text('Net Price', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF5A7B81)))),
+          Expanded(flex: 3, child: Text('PBM Spread', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF5A7B81)))),
+        ],
+      ),
+    );
+  }
+}
+
+class _DrugFieldColumn extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool alignEnd;
+  const _DrugFieldColumn({Key? key, required this.label, required this.value, this.alignEnd = true}) : super(key: key);
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      children: [
+        // Remove the column label here for value-only display under shared header
+        // Text(label, style: const TextStyle(fontSize: 11, color: Color(0xFF5A7B81))),
+        // const SizedBox(height: 2),
+        Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: darkNavy)),
+      ],
+    );
+  }
+}
+
+class _DrugPricingRow extends StatelessWidget {
+  final DrugQuote quote;
+  final bool altRow;
+  const _DrugPricingRow(this.quote, {Key? key, this.altRow = false}) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: altRow ? Color(0xFFF6F8FB) : Colors.white,
+        border: const Border(
+          top: BorderSide(color: Color(0xFFE7EDF3), width: 1),
+          bottom: BorderSide(color: Color(0xFFE7EDF3), width: 1),
+        ),
+      ),
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Left: Name + NDC
+          Expanded(
+            flex: 5,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  quote.name,
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: kFsM, color: darkNavy),
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 2),
+                Text('NDC: ${quote.ndc}', style: const TextStyle(fontSize: 12, color: Color(0xFF5A7B81))),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          // Network Rate
+          Expanded(
+            flex: 3,
+            child: _DrugFieldColumn(
+              label: '', // Remove label for value-only under shared header
+              value: fmt.fmtCurrency(quote.networkRate),
+              alignEnd: false,
+            ),
+          ),
+          // Net Price
+          Expanded(
+            flex: 3,
+            child: _DrugFieldColumn(
+              label: '',
+              value: fmt.fmtCurrency(quote.netPrice),
+              alignEnd: false,
+            ),
+          ),
+          // PBM Spread
+          Expanded(
+            flex: 3,
+            child: _DrugFieldColumn(
+              label: '',
+              value: fmt.signedPct(quote.spread),
+              alignEnd: false,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// --- Data Model & Helpers ---
+
+class DrugQuote {
+  final String name;
+  final String ndc;
+  final double netPrice;
+  final double networkRate;
+  final List<DrugQuote> alternatives;
+  DrugQuote({
+    required this.name,
+    required this.ndc,
+    required this.netPrice,
+    required this.networkRate,
+    this.alternatives = const [],
+  });
+  double get spread => networkRate == 0 ? 0 : (networkRate - netPrice) / networkRate;
+}
+
+Future<DrugQuote> _queryDrugPricing(String query) => _mockQueryDrugPricing(query);
+
+Future<DrugQuote> _mockQueryDrugPricing(String query) async {
+  await Future.delayed(const Duration(milliseconds: 650));
+  final q = query.trim().toLowerCase();
+  if (q.contains('wegovy')) {
+    return DrugQuote(
+      name: 'Wegovy',
+      ndc: '00069-4207-03',
+      netPrice: 875.00,
+      networkRate: 1200.00,
+      alternatives: [
+        DrugQuote(
+          name: 'Ozempic',
+          ndc: '0169-4132-13',
+          netPrice: 790.00,
+          networkRate: 1100.00,
+        ),
+        DrugQuote(
+          name: 'Saxenda',
+          ndc: '0169-4060-13',
+          netPrice: 720.00,
+          networkRate: 950.00,
+        ),
+      ],
+    );
+  }
+  if (q.contains('humira')) {
+    return DrugQuote(
+      name: 'Humira',
+      ndc: '0074-4339-02',
+      netPrice: 5200.00,
+      networkRate: 6500.00,
+      alternatives: [
+        DrugQuote(
+          name: 'Amjevita',
+          ndc: '55513-0043-01',
+          netPrice: 4800.00,
+          networkRate: 6000.00,
+        ),
+        DrugQuote(
+          name: 'Cyltezo',
+          ndc: '61314-0202-01',
+          netPrice: 4700.00,
+          networkRate: 5950.00,
+        ),
+      ],
+    );
+  }
+  // fallback generic sample
+  return DrugQuote(
+    name: 'Atorvastatin',
+    ndc: '68180-519-09',
+    netPrice: 15.00,
+    networkRate: 35.00,
+    alternatives: [
+      DrugQuote(
+        name: 'Simvastatin',
+        ndc: '00093-7424-56',
+        netPrice: 9.00,
+        networkRate: 22.00,
+      ),
+      DrugQuote(
+        name: 'Rosuvastatin',
+        ndc: '00378-6150-77',
+        netPrice: 18.00,
+        networkRate: 38.00,
+      ),
+    ],
+  );
 }
