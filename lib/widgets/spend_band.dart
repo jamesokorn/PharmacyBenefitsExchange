@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
 /// SpendBand
-/// Renders a horizontal band showing Low / Expected (avg) / High with tick marks.
-/// - Labels "Low" and "High" appear ABOVE the band.
+/// Renders a horizontal band showing Expected (avg) with low/high range.
+/// - No "Low"/"High" text labels above the band.
 /// - Dollar amounts for Low and High appear BELOW the band.
 /// - The band width scales with [variability] (0.0..0.5):
 ///   lower variability => narrower band (more certainty).
@@ -14,6 +14,14 @@ class SpendBand extends StatelessWidget {
   final double high;
   /// Expected range 0.0..0.5. Values outside are clamped.
   final double variability;
+  /// Optional overlay widget centered over the avg marker (e.g., cost + labels)
+  final Widget? overlayAtAvg;
+  /// Whether to draw left/right endpoint ticks (avg tick still drawn when showTicks is true)
+  final bool showEndpointTicks;
+  /// Optional fixed width override for the band (in logical px)
+  final double? width;
+  /// Track height (default 18)
+  final double barHeight;
 
   const SpendBand({
     super.key,
@@ -21,6 +29,10 @@ class SpendBand extends StatelessWidget {
     required this.avg,
     required this.high,
     required this.variability,
+    this.overlayAtAvg,
+    this.showEndpointTicks = false,
+    this.width,
+    this.barHeight = 18,
   });
 
   @override
@@ -31,42 +43,34 @@ class SpendBand extends StatelessWidget {
         const double minWidth = 180.0;
         final double maxDesired = math.min(420.0, constraints.maxWidth);
         final double v = variability.clamp(0.0, 0.5);
-        // Map 0..0.5 -> min..maxDesired (linear)
-        final double barWidth = minWidth + (maxDesired - minWidth) * v;
+        // Use explicit width when provided; otherwise map variability 0..0.5 -> min..maxDesired
+        final double barWidth = width != null
+            ? math.min(width!, constraints.maxWidth)
+            : (minWidth + (maxDesired - minWidth) * v);
 
         final double denom = (high - low).abs() < 1 ? 1 : (high - low);
-        final double pxAvg = (((avg - low) / denom).clamp(0.0, 1.0)) * barWidth;
+        final double t = ((avg - low) / denom).clamp(0.0, 1.0);
+        final double pxAvg = (t) * barWidth;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Labels ABOVE the band
-            SizedBox(
-              width: barWidth,
-              height: 20,
-              child: const Stack(
-                children: [
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    child: Text('Low',
-                        style: TextStyle(fontSize: kFsS, color: Color(0xFF5A7B81))),
-                  ),
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    child: Text('High',
-                        style: TextStyle(fontSize: kFsS, color: Color(0xFF5A7B81))),
-                  ),
-                ],
+            // Optional overlay centered over the avg marker
+            if (overlayAtAvg != null) ...[
+              SizedBox(
+                width: barWidth,
+                child: Align(
+                  alignment: Alignment(-1.0 + 2.0 * t, 0.0),
+                  child: overlayAtAvg!,
+                ),
               ),
-            ),
-            const SizedBox(height: 4),
+              const SizedBox(height: 4),
+            ],
 
-            // The band with tick marks
+            // The band with tick marks (no textual "Low"/"High" labels above)
             SizedBox(
               width: barWidth,
-              height: 18,
+              height: barHeight,
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
@@ -78,17 +82,23 @@ class SpendBand extends StatelessWidget {
                       width: barWidth,
                       height: 8,
                       decoration: BoxDecoration(
-                        color: lightBlue.withOpacity(0.6),
                         borderRadius: BorderRadius.circular(4),
+                        gradient: LinearGradient(
+                          begin: Alignment.centerLeft,
+                          end: Alignment.centerRight,
+                          colors: [
+                            skyBlue.withOpacity(0.35),
+                            coral.withOpacity(0.35),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                  // Low tick (left)
-                  Positioned(left: -4, top: 3, child: _tick(color: darkTeal)),
-                  // Expected/Avg tick (dynamic position)
+                  if (showEndpointTicks)
+                    Positioned(left: -4, top: 3, child: _tick(color: skyBlue)),
                   Positioned(left: pxAvg - 1, top: 3, child: _tick(width: 4, color: darkNavy)),
-                  // High tick (right)
-                  Positioned(right: -4, top: 3, child: _tick(color: darkNavy)),
+                  if (showEndpointTicks)
+                    Positioned(right: -4, top: 3, child: _tick(color: coral)),
                 ],
               ),
             ),
