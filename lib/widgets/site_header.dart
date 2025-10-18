@@ -50,13 +50,14 @@ class SiteHeader extends StatelessWidget {
               if (logoAsset != null)
                 Image.asset(
                   logoAsset!,
-                  height: 36,
+                  height: 52, // increased from 36 for better visibility
                   fit: BoxFit.contain,
+                  filterQuality: FilterQuality.high, // improves clarity
                   errorBuilder: (context, _, __) =>
-                      Icon(Icons.local_pharmacy, size: 28, color: colorScheme.onSurface.withOpacity(0.6)),
+                      Icon(Icons.local_pharmacy, size: 36, color: colorScheme.onSurface.withOpacity(0.6)),
                 )
               else
-                const FlutterLogo(size: 36),
+                const FlutterLogo(size: 52),
               const Spacer(),
               PopupMenuButton<dynamic>(
                 tooltip: 'Menu',

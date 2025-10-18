@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_typeahead/flutter_typeahead.dart';
 import 'package:flutter/services.dart';
 import 'drug_details_page.dart';
+import 'widgets/plan_search_form.dart';
 
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
@@ -25,48 +26,27 @@ class HomePage extends StatelessWidget {
                       width: 520,
                       child: Image.asset('assets/pbx_logo.png', fit: BoxFit.contain),
                     ),
-                    const SizedBox(height: 48),
-
-                    // Search component (fixed width to avoid layout jumps)
+                    const SizedBox(height: 24),
+                    // Shared Plan Search Form
                     SizedBox(
                       width: 520,
-                      child: NdcSearchForm(
-                        fetchSuggestions: (normalized) async {
-                          // Demo suggestions only — swap with your repository/API
-                          final isDigits = RegExp(r'^[0-9]{10,11}$').hasMatch(normalized);
-                          final demo = <DrugSuggestion>[
-                            DrugSuggestion('Wegovy', '00012345678'),
-                            DrugSuggestion('semaglutide', '00012345679'),
-                            DrugSuggestion('atorvastatin 20 mg', '00098765432'),
-                            DrugSuggestion('sertraline 50 mg', '00111222330'),
-                          ];
-                          if (normalized.isEmpty) return const <DrugSuggestion>[];
-                          if (isDigits) {
-                            return demo.where((d) => d.ndc.startsWith(normalized)).toList();
-                          }
-                          return demo
-                              .where((d) => d.name.toLowerCase().contains(normalized.toLowerCase()))
-                              .toList();
-                        },
-                        onSubmit: (q) {
-                          if (q.isQuestion) {
-                            // Handled inside NdcSearchForm (typing animation). Do nothing here.
-                            return;
-                          }
-                          if (q.isPlanSearch) {
-                            Navigator.of(context).pushNamed('/planList', arguments: q);
-                          } else {
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => const DrugDetailsPage(),
-                                settings: RouteSettings(arguments: q),
-                              ),
+                      child: PlanSearchForm(
+                        onSeePlans: ({bool claimsLoaded = false, int? employees, bool showHybrid = false, String? state}) {
+                          final messenger = ScaffoldMessenger.of(context);
+                          final args = {
+                            'claimsLoaded': claimsLoaded,
+                            'employees': employees,
+                            'showHybrid': showHybrid,
+                            'state': state,
+                          };
+                          try {
+                            Navigator.of(context).pushNamed('/planList', arguments: args);
+                          } catch (_) {
+                            messenger.showSnackBar(
+                              const SnackBar(content: Text('Plan search submitted')),
                             );
                           }
                         },
-                        initialIncludeCostPlus: false,
-                        hintText: 'Search by drug name or NDC',
-                        compact: false,
                       ),
                     ),
                   ],
@@ -79,6 +59,7 @@ class HomePage extends StatelessWidget {
     );
   }
 }
+
 
 class NdcSearchQuery {
   final String queryText;
